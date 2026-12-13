@@ -1,0 +1,5 @@
+[package]
+name = "cie-mrz"
+description = "ICAO 9303 MRZ parsing and check digit validation for ID cards, passports and visas"
+version.workspace = true
+edition.workspace = true
