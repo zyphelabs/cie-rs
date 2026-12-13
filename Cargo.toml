@@ -6,6 +6,7 @@ resolver = "3"
 version = "0.1.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/zyphelabs/cie-rs"
 
 [workspace.dependencies]
 cie-emrtd = { path = "crates/emrtd", version = "0.1.0" }
@@ -20,9 +21,13 @@ description = "Read the Italian electronic identity card (CIE) over NFC or PC/SC
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/cie-rs"
+keywords = ["cie", "italy", "nfc", "smartcard", "identity"]
+categories = ["hardware-support", "authentication"]
 
 # These integration tests share the simulated chip in the nested crate.
-exclude = ["/tests/"]
+include = ["/src/**", "/examples/**", "/README.md", "/RELEASING.md", "/LICENSE-*", "/THIRD_PARTY_NOTICES"]
 
 [lib]
 name = "cie"

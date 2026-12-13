@@ -4,3 +4,7 @@ description = "ICAO 9303 MRZ parsing and check digit validation for ID cards, pa
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+documentation = "https://docs.rs/cie-mrz"
+keywords = ["mrz", "icao", "passport", "identity", "td1"]
+categories = ["parser-implementations"]
