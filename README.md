@@ -114,7 +114,7 @@ The suite uses simulated chips, ICAO worked examples and OpenSSL vectors. The
 private scalars and certificates in the test fixtures are synthetic test material.
 The full feature set needs PC/SC development libraries. Tests require no physical reader.
 
-## Limitations and release status
+## Limitations
 
 This extraction has not undergone an independent cryptographic audit. Generic
 curve arithmetic and finite-field DH are variable-time. The PACE CAM proof is
@@ -122,5 +122,12 @@ not verified. Integrated Mapping is unsupported. Custom DH parameters are
 disabled by default. Validate on the intended readers and card generations
 before deployment.
 
-Local development snapshot. The public license and third-party notices still
-need review before distribution.
+## License
+
+Copyright (c) 2026 Zyphe Inc
+
+You may use the original code in all three crates under either the
+[MIT License](LICENSE-MIT) or the [Apache License, Version 2.0](LICENSE-APACHE),
+at your option (`MIT OR Apache-2.0`).
+
+See [third-party notices](THIRD_PARTY_NOTICES) for attribution and separate terms.

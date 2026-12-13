@@ -3,6 +3,7 @@ name = "cie-emrtd"
 description = "Transport-independent ICAO 9303 chip access, CIE NIS and optional signature verification"
 version.workspace = true
 edition.workspace = true
+license.workspace = true
 
 [dependencies]
 aes = { version = "0.9.3", features = ["zeroize"] }
