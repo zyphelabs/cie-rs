@@ -1,0 +1,93 @@
+name: Publish
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.ref == 'release' &&
+       github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      commit: ${{ steps.revision.outputs.commit }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
+      - id: revision
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev pkg-config
+      - run: scripts/ci.sh
+
+  publish:
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      # Recompute on every attempt, including GitHub's "Re-run failed jobs".
+      - name: Check release notes, tags and previously published versions
+        id: plan
+        run: python3 scripts/release.py plan >> "$GITHUB_OUTPUT"
+      - name: Get temporary crates.io credentials
+        if: steps.plan.outputs.packages != ''
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1
+      - name: Publish missing versions in dependency order
+        if: steps.plan.outputs.packages != ''
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+          PACKAGES: ${{ steps.plan.outputs.packages }}
+        run: |
+          read -ra crates <<< "$PACKAGES"
+          args=()
+          for crate in "${crates[@]}"; do args+=(-p "$crate"); done
+          cargo publish --locked "${args[@]}"
+
+  github-release:
+    needs: [verify, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Create the tag and GitHub release once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(python3 scripts/release.py version)"
+          if git rev-parse --verify --quiet "refs/tags/$tag" >/dev/null; then
+            test "$(git rev-list -1 "$tag")" = "$(git rev-parse HEAD)"
+            if gh release view "$tag" >/dev/null 2>&1; then exit 0; fi
+          fi
+          python3 scripts/release.py notes > "$RUNNER_TEMP/notes.md"
+          gh release create "$tag" --target "$(git rev-parse HEAD)" \
+            --title "$tag" --notes-file "$RUNNER_TEMP/notes.md"

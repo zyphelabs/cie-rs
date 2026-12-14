@@ -114,6 +114,8 @@ The suite uses simulated chips, ICAO worked examples and OpenSSL vectors. The
 private scalars and certificates in the test fixtures are synthetic test material.
 The full feature set needs PC/SC development libraries. Tests require no physical reader.
 
+See [Releasing](RELEASING.md) for changesets, the release PR and crates.io setup.
+
 ## Limitations
 
 This extraction has not undergone an independent cryptographic audit. Generic

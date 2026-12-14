@@ -1,20 +1,83 @@
 name: Rust
-on: [push, pull_request]
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
+  # Required by the ruleset on main.
+  ci:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      pending: ${{ steps.changes.outputs.pending }}
     steps:
-      - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev pkg-config
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-      - run: cargo test --locked --workspace
-      - run: cargo test --locked --workspace --all-features
-      - run: cargo doc --locked --workspace --all-features --no-deps
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: knope-dev/action@19617851f9f13ab2f27a05989c55efb18aca3675 # v2.1.2
+        with:
+          version: 0.22.4
+      - name: Validate changesets and release configuration
+        id: changes
         env:
-          RUSTDOCFLAGS: -D warnings
-      - run: cargo package --locked --workspace
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE" ]]; then
+            python3 scripts/release.py check --base "$BASE"
+          fi
+          knope --dry-run prepare-release
+          if compgen -G '.changeset/*.md' >/dev/null; then
+            echo 'pending=true' >> "$GITHUB_OUTPUT"
+          fi
+      - run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev pkg-config
+      - run: scripts/ci.sh
+
+  prepare-release:
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && needs.ci.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: knope-dev/action@19617851f9f13ab2f27a05989c55efb18aca3675 # v2.1.2
+        with:
+          version: 0.22.4
+      - name: Prepare workspace version and notes
+        id: release
+        run: |
+          python3 scripts/release.py prepare
+          echo "version=$(python3 scripts/release.py version)" >> "$GITHUB_OUTPUT"
+      - name: Authenticate as the release bot when configured
+        if: vars.ZYPHE_RELEASE_BOT_APP_ID != ''
+        id: bot
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349 # v2
+        with:
+          app-id: ${{ vars.ZYPHE_RELEASE_BOT_APP_ID }}
+          private-key: ${{ secrets.ZYPHE_RELEASE_BOT_APP_PRIVATE_KEY }}
+      - uses: peter-evans/create-pull-request@22a9089034f40e5a961c8808d113e2c98fb63676 # v7
+        with:
+          token: ${{ steps.bot.outputs.token || github.token }}
+          branch: release
+          base: main
+          title: "chore: release v${{ steps.release.outputs.version }}"
+          commit-message: "chore: release v${{ steps.release.outputs.version }}"
+          body: |
+            Prepared from the pending changesets. Review the changelog and workspace version.
+            Merging publishes cie-mrz, cie-emrtd and cie-rs to crates.io and creates the GitHub release.
